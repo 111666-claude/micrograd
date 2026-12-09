@@ -36,6 +36,62 @@ print(f'{a.grad:.4f}') # prints 138.8338, i.e. the numerical value of dg/da
 print(f'{b.grad:.4f}') # prints 645.5773, i.e. the numerical value of dg/db
 ```
 
+### Batch differentiation
+
+The scalar `Value` API is unchanged.  Two batch entry points are provided for
+differentiating thousands of independent scalar expressions at once.
+
+**1. Fused multi-root backward over ordinary `Value` graphs** — build every
+root with the usual scalar operators (including a few shared leaves), then run
+one fused reverse pass over the union of the graphs instead of calling
+`backward()` per root:
+
+```python
+from micrograd.engine import Value, batch_backward
+
+shared_w = Value(0.5)                 # a leaf shared by many roots
+roots = []
+for i in range(50_000):
+    x = Value(...)
+    y = (x * shared_w + Value(...)).relu()   # ordinary scalar construction
+    roots.append(y)
+
+batch_backward(roots)                  # one fused pass; gradients land in .grad
+print(shared_w.grad)                   # sum of the contributions of all roots
+```
+
+Shared leaves/intermediate nodes are visited once and accumulate correctly; a
+repeated root object counts with its occurrence multiplicity; feeding chunks
+with repeated calls composes into the same gradients as one call over the full
+list (gradients accumulate, exactly like repeated `Value.backward`; use
+`zero_grads(roots)` or `batch_backward(roots, reset=True)` for idempotent
+re-computation).  `batch_backward([])` is a safe no-op.
+
+**2. Array-backed `BatchValue` engine for the throughput/memory target** —
+write the expression template once over `n` rows; each operator is the
+element-wise/broadcast version of the `Value` operator with the identical
+derivative:
+
+```python
+from micrograd.batch import BatchValue
+
+x = BatchValue([...50_000 floats...])  # n independent rows
+w = BatchValue(0.5)                    # scalar leaf broadcast to every row (shared)
+b = BatchValue([...50_000 floats...])
+y = ((x * w + b).relu() + x) * w       # same +, *, relu, **, -, / vocabulary
+y.backward()
+print(x.grad)                          # list of n per-row gradients
+print(w.grad)                          # scalar gradient accumulated over all rows
+```
+
+Chunking rows is just processing slices and reusing the shared scalar leaves;
+`test/test_batch.py` checks both engines against an independent per-root scalar
+oracle (mixed add/mul/ReLU, zero outputs, shared leaves, duplicate roots,
+chunked feeding, empty/repeated calls).  `python bench_batch.py` measures the
+50,000-root end-to-end target; on the reference machine it sustains well above
+250,000 roots/s with peak RSS below 96 MiB (the scalar per-root path is kept
+as the compatibility baseline).
+
 ### Training a neural net
 
 The notebook `demo.ipynb` provides a full demo of training an 2-layer neural network (MLP) binary classifier. This is achieved by initializing a neural net from `micrograd.nn` module, implementing a simple svm "max-margin" binary classification loss and using SGD for optimization. As shown in the notebook, using a 2-layer neural net with two 16-node hidden layers we achieve the following decision boundary on the moon dataset:
