@@ -30,6 +30,40 @@ print(f'{a.grad:.4f}') # prints 138.8338, i.e. the numerical value of dg/da
 print(f'{b.grad:.4f}') # prints 645.5773, i.e. the numerical value of dg/db
 ```
 
+### Math operators, stable softmax and cross-entropy
+
+Beyond the arithmetic ops, `Value` supports the scalar transcendental ops
+needed by softmax / cross-entropy / tanh models, each with a backward rule:
+
+```python
+x = Value(0.5)
+x.exp()      # e**x,        gradient exp(x)
+x.log()      # natural log,  gradient 1/x  (raises ValueError for x <= 0)
+x.tanh()     # tanh(x),      gradient 1 - tanh(x)**2 (saturates to +/-1)
+```
+
+`micrograd.engine` also provides numerically stable helpers built from these
+ops. They shift logits by their row maximum before exponentiating, so extreme
+shifts (e.g. `1e300`) neither overflow `exp` nor produce `log(0)`:
+
+```python
+from micrograd.engine import Value, softmax, log_softmax, cross_entropy
+
+logits = [Value(1e4), Value(9999.0), Value(9998.0)]
+probs = softmax(logits)                 # stable probabilities, full gradient
+log_probs = log_softmax(logits)         # log-sum-exp path
+loss = cross_entropy(logits, target=0)  # -log_softmax(logits)[target]
+loss.backward()
+```
+
+`exp` follows the explicit `math.exp` overflow convention (`OverflowError`
+for finite inputs above the float64 range), `log` raises `ValueError` on
+non-positive input, and `tanh` saturates to `+/-1` with zero limiting
+gradient; `NaN` propagates through every op. The engine stores nodes in
+`__slots__` with shared backward rules and an iterative topological
+`backward()`, so millions of scalar nodes can be built and forwarded in well
+under a second and deep/shared graphs do not overflow the recursion stack.
+
 ### Training a neural net
 
 The notebook `demo.ipynb` provides a full demo of training an 2-layer neural network (MLP) binary classifier. This is achieved by initializing a neural net from `micrograd.nn` module, implementing a simple svm "max-margin" binary classification loss and using SGD for optimization. As shown in the notebook, using a 2-layer neural net with two 16-node hidden layers we achieve the following decision boundary on the moon dataset:
