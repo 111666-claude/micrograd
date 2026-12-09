@@ -1,5 +1,8 @@
 import random
 from micrograd.engine import Value
+# Re-exported so ``from micrograd.nn import SGD`` works as well as
+# ``from micrograd.optim import SGD``.
+from micrograd.optim import SGD, Optimizer  # noqa: F401
 
 class Module:
 

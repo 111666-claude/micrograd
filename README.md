@@ -36,6 +36,39 @@ The notebook `demo.ipynb` provides a full demo of training an 2-layer neural net
 
 ![2d neuron](moon_mlp.png)
 
+### Optimizer and state snapshots
+
+`micrograd.optim.SGD` is a PyTorch-like optimizer that accepts either a `Module` (it calls `parameters()`) or any iterable of `Value` parameters:
+
+```python
+from micrograd.nn import MLP
+from micrograd.optim import SGD
+
+model = MLP(2, [16, 16, 1])
+opt = SGD(model, lr=1.0)
+
+for k in range(100):
+    opt.zero_grad()                 # clear gradients accumulated so far
+    total_loss, acc = loss()
+    total_loss.backward()           # gradients accumulate with +=
+    opt.lr = 1.0 - 0.9 * k / 100    # learning-rate schedule
+    opt.step()                      # p.data -= lr * p.grad
+```
+
+Parameters are de-duplicated by object identity in first-seen order, so a shared `Value` reached through several module paths (or listed multiple times by a custom `parameters()`) is updated exactly once per `step()`. `opt.zero_grad()` resets the accumulated gradients; gradients otherwise accumulate across backward passes.
+
+`state_dict()` returns a plain-data, JSON/pickle-safe snapshot (learning rate, step count, per-parameter data/gradients and optimizer buffers), and `load_state_dict()` restores it — useful for checkpointing, aborting a run and resuming with a changed learning rate:
+
+```python
+snapshot = opt.state_dict()
+# ... later / in a restarted process ...
+opt = SGD(model, lr=1.0)
+opt.load_state_dict(snapshot)
+opt.lr = 0.01
+```
+
+(`SGD` is also re-exported from `micrograd.nn` and `micrograd.optimizer`; `snapshot()`/`restore()` are aliases for `state_dict()`/`load_state_dict()`.)
+
 ### Tracing / visualization
 
 For added convenience, the notebook `trace_graph.ipynb` produces graphviz visualizations. E.g. this one below is of a simple 2D neuron, arrived at by calling `draw_dot` on the code below, and it shows both the data (left number in each node) and the gradient (right number in each node).
