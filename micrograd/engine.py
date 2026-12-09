@@ -92,3 +92,29 @@ class Value:
 
     def __repr__(self):
         return f"Value(data={self.data}, grad={self.grad})"
+
+
+# Global gradient-norm measurement and clipping.  Implemented in
+# ``micrograd.clip`` to keep the autograd engine focused on reverse-mode
+# differentiation; re-exported here so ``from micrograd.engine import
+# clip_grad_norm_`` works alongside ``Value``.  ``clip`` only depends on the
+# stdlib and imports ``Value`` lazily, so this bottom-of-module import is
+# cycle-free.
+from micrograd.clip import (  # noqa: E402
+    ClipGradResult,
+    clip_grad_norm,
+    clip_grad_norm_,
+    clip_gradient_norm,
+    clip_gradient_norm_,
+    global_grad_norm,
+)
+
+__all__ = [
+    "Value",
+    "ClipGradResult",
+    "clip_grad_norm_",
+    "clip_grad_norm",
+    "clip_gradient_norm_",
+    "clip_gradient_norm",
+    "global_grad_norm",
+]

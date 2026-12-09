@@ -10,6 +10,27 @@ class Module:
     def parameters(self):
         return []
 
+    def clip_grad_norm(self, max_norm=1.0, norm_type=2.0, **kwargs):
+        """Clip this module's global gradient norm in place.
+
+        Convenience wrapper around :func:`micrograd.clip.clip_grad_norm_`
+        applied to :meth:`parameters`.  Returns the
+        :class:`~micrograd.clip.ClipGradResult` ``(norm_before,
+        norm_after, clipped)``.  Existing ``parameters``/``zero_grad``
+        behaviour is unchanged.
+        """
+        from micrograd.clip import clip_grad_norm_
+
+        return clip_grad_norm_(
+            self.parameters(),
+            max_norm=max_norm,
+            norm_type=norm_type,
+            **kwargs,
+        )
+
+    # PyTorch-style trailing-underscore alias for the same convenience entry.
+    clip_grad_norm_ = clip_grad_norm
+
 class Neuron(Module):
 
     def __init__(self, nin, nonlin=True):
@@ -58,3 +79,20 @@ class MLP(Module):
 
     def __repr__(self):
         return f"MLP of [{', '.join(str(layer) for layer in self.layers)}]"
+
+
+# Re-export the global gradient-clipping entry point so it is reachable from
+# the NN module as well (``from micrograd.nn import clip_grad_norm_``).
+from micrograd.clip import (  # noqa: E402
+    ClipGradResult,
+    clip_grad_norm,
+    clip_grad_norm_,
+    clip_gradient_norm,
+    clip_gradient_norm_,
+    global_grad_norm,
+)
+
+__all__ = ["Module", "Neuron", "Layer", "MLP", "Value",
+           "ClipGradResult", "clip_grad_norm_", "clip_grad_norm",
+           "clip_gradient_norm_", "clip_gradient_norm",
+           "global_grad_norm"]
